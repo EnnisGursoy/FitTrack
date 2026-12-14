@@ -13,6 +13,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,7 +47,9 @@ import com.ennis.fittrack.ui.Format
 fun WorkoutDetailScreen(
     vm: WorkoutViewModel,
     workoutId: Long,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onEdit: (Long) -> Unit,
+    onRepeat: (Long) -> Unit
 ) {
     val workouts by vm.workouts.collectAsState()
     val workout = workouts.find { it.id == workoutId }
@@ -59,6 +66,9 @@ fun WorkoutDetailScreen(
                 },
                 actions = {
                     if (workout != null) {
+                        IconButton(onClick = { onEdit(workout.id) }) {
+                            Icon(Icons.Filled.Edit, contentDescription = "Edit workout")
+                        }
                         IconButton(onClick = { confirmDelete = true }) {
                             Icon(Icons.Filled.Delete, contentDescription = "Delete workout")
                         }
@@ -94,7 +104,17 @@ fun WorkoutDetailScreen(
                 ) {
                     StatCard("Minutes", workout.durationMin.toString(), Modifier.weight(1f))
                     StatCard("Sets", workout.totalSets.toString(), Modifier.weight(1f))
-                    StatCard("Lbs lifted", Format.volume(workout.volume), Modifier.weight(1f))
+                    StatCard("${Format.unitLabel.replaceFirstChar { it.uppercase() }} lifted", Format.volume(workout.volume), Modifier.weight(1f))
+                }
+                Button(
+                    onClick = { onRepeat(workout.id) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp)
+                ) {
+                    Icon(Icons.Filled.Refresh, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Do this workout again")
                 }
             }
 
@@ -109,7 +129,7 @@ fun WorkoutDetailScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
-                                "${Format.volume(ex.volume)} lbs",
+                                "${Format.volume(ex.volume)} ${Format.unitLabel}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -118,7 +138,7 @@ fun WorkoutDetailScreen(
                         ex.sets.forEachIndexed { i, s ->
                             Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
                                 Text("Set ${i + 1}", modifier = Modifier.weight(1f))
-                                Text("${s.reps} reps × ${Format.weight(s.weight)} lbs", fontWeight = FontWeight.Medium)
+                                Text("${s.reps} reps × ${Format.weight(s.weight)} ${Format.unitLabel}", fontWeight = FontWeight.Medium)
                             }
                         }
                     }

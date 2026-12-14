@@ -28,7 +28,7 @@ import com.ennis.fittrack.ui.Format
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RecordsScreen(vm: WorkoutViewModel) {
+fun RecordsScreen(vm: WorkoutViewModel, onOpenExercise: (String) -> Unit) {
     val workouts by vm.workouts.collectAsState()
     val records = WorkoutViewModel.personalRecords(workouts)
 
@@ -60,13 +60,13 @@ fun RecordsScreen(vm: WorkoutViewModel) {
         ) {
             item {
                 Text(
-                    "Est. 1RM uses the Epley formula: weight × (1 + reps ÷ 30)",
+                    "Est. 1RM uses the Epley formula: weight × (1 + reps ÷ 30). Tap an exercise to see your progress.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             itemsIndexed(records) { index, pr ->
-                Card(Modifier.fillMaxWidth()) {
+                Card(onClick = { onOpenExercise(pr.exercise) }, modifier = Modifier.fillMaxWidth()) {
                     Row(
                         Modifier.padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -82,18 +82,18 @@ fun RecordsScreen(vm: WorkoutViewModel) {
                         ) {
                             Text(pr.exercise, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Text(
-                                "Best: ${Format.weight(pr.bestWeight)} lbs × ${pr.repsAtBest} · ${Format.date(pr.date)}",
+                                "Best: ${Format.weight(pr.bestWeight)} ${Format.unitLabel} × ${pr.repsAtBest} · ${Format.date(pr.date)}",
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
-                                Format.weight(Math.round(pr.estimatedOneRepMax).toDouble()),
+                                Format.whole(pr.estimatedOneRepMax),
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
                             )
-                            Text("est. 1RM", style = MaterialTheme.typography.labelSmall)
+                            Text("est. 1RM (${Format.unitLabel})", style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }

@@ -13,6 +13,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import android.net.Uri
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -25,6 +26,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.ennis.fittrack.data.WorkoutViewModel
 import com.ennis.fittrack.ui.screens.AddWorkoutScreen
+import com.ennis.fittrack.ui.screens.ExerciseProgressScreen
 import com.ennis.fittrack.ui.screens.HistoryScreen
 import com.ennis.fittrack.ui.screens.HomeScreen
 import com.ennis.fittrack.ui.screens.RecordsScreen
@@ -84,17 +86,41 @@ fun FitTrackApp(vm: WorkoutViewModel = viewModel()) {
                 HistoryScreen(vm = vm, onAddWorkout = addWorkout, onOpenWorkout = openWorkout)
             }
             composable("records") {
-                RecordsScreen(vm = vm)
+                RecordsScreen(vm = vm, onOpenExercise = { name -> nav.navigate("progress/${Uri.encode(name)}") })
             }
             composable("timer") {
                 TimerScreen()
             }
-            composable("add") {
+            // "add" alone logs a new workout; ?edit=<id> edits one, ?copy=<id> starts from a past one
+            composable(
+                route = "add?edit={edit}&copy={copy}",
+                arguments = listOf(
+                    navArgument("edit") { type = NavType.LongType; defaultValue = -1L },
+                    navArgument("copy") { type = NavType.LongType; defaultValue = -1L }
+                )
+            ) { entry ->
+                val editId = entry.arguments?.getLong("edit")?.takeIf { it >= 0 }
+                val copyId = entry.arguments?.getLong("copy")?.takeIf { it >= 0 }
                 AddWorkoutScreen(
+                    vm = vm,
+                    editWorkoutId = editId,
+                    copyWorkoutId = copyId,
                     onSave = { workout ->
-                        vm.addWorkout(workout)
+                        if (editId != null) vm.updateWorkout(workout) else vm.addWorkout(workout)
                         nav.popBackStack()
+                        // After "Do again", skip the old workout's page and land on the list showing the new one
+                        if (copyId != null) nav.popBackStack()
                     },
+                    onBack = { nav.popBackStack() }
+                )
+            }
+            composable(
+                route = "progress/{name}",
+                arguments = listOf(navArgument("name") { type = NavType.StringType })
+            ) { entry ->
+                ExerciseProgressScreen(
+                    vm = vm,
+                    exercise = entry.arguments?.getString("name") ?: "",
                     onBack = { nav.popBackStack() }
                 )
             }
@@ -106,7 +132,9 @@ fun FitTrackApp(vm: WorkoutViewModel = viewModel()) {
                 WorkoutDetailScreen(
                     vm = vm,
                     workoutId = id,
-                    onBack = { nav.popBackStack() }
+                    onBack = { nav.popBackStack() },
+                    onEdit = { wid -> nav.navigate("add?edit=$wid") },
+                    onRepeat = { wid -> nav.navigate("add?copy=$wid") }
                 )
             }
         }

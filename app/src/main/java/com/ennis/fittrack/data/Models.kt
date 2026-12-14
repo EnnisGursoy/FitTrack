@@ -93,3 +93,41 @@ data class PersonalRecord(
     val estimatedOneRepMax: Double,
     val date: Long
 )
+
+/** A saved workout plan the user can load into the Log Workout form with one tap. */
+data class Routine(
+    val id: Long,
+    val name: String,
+    val exercises: List<Exercise>
+) {
+    fun toJson(): JSONObject {
+        val arr = JSONArray()
+        exercises.forEach { arr.put(it.toJson()) }
+        return JSONObject().put("id", id).put("name", name).put("exercises", arr)
+    }
+
+    companion object {
+        fun fromJson(o: JSONObject): Routine {
+            val arr = o.getJSONArray("exercises")
+            return Routine(
+                id = o.getLong("id"),
+                name = o.getString("name"),
+                exercises = (0 until arr.length()).map { Exercise.fromJson(arr.getJSONObject(it)) }
+            )
+        }
+    }
+}
+
+/** How one exercise went in a single workout, used for the progress chart. */
+data class ExerciseSession(
+    val date: Long,
+    val estimatedOneRepMax: Double,
+    val bestSet: ExerciseSet,
+    val totalSets: Int
+)
+
+/** Display unit for weights. Weights are always stored in lbs and converted for display/input. */
+enum class WeightUnit(val label: String, val perLb: Double) {
+    LBS("lbs", 1.0),
+    KG("kg", 0.45359237)
+}

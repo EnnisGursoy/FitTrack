@@ -51,7 +51,7 @@ fun WorkoutCard(workout: Workout, onClick: () -> Unit) {
             Spacer(Modifier.height(4.dp))
             Text(
                 "${workout.exercises.size} exercises · ${workout.totalSets} sets · " +
-                    "${workout.durationMin} min · ${Format.volume(workout.volume)} lbs",
+                    "${workout.durationMin} min · ${Format.volume(workout.volume)} ${Format.unitLabel}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.primary
             )

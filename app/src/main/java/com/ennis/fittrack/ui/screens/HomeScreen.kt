@@ -13,7 +13,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import com.ennis.fittrack.data.WeightUnit
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -27,6 +37,11 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -45,8 +60,14 @@ fun HomeScreen(
 ) {
     val workouts by vm.workouts.collectAsState()
 
-    val weekAgo = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
-    val thisWeek = workouts.filter { it.date >= weekAgo }
+    val goal by vm.weeklyGoal.collectAsState()
+    var editingGoal by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+
+    // "This week" = since the start of the calendar week, so it lines up with the weekly goal
+    val weekStart = WorkoutViewModel.startOfWeek().timeInMillis
+    val thisWeek = workouts.filter { it.date >= weekStart }
+    val streak = WorkoutViewModel.weekStreak(workouts, goal)
     val totalVolume = workouts.sumOf { it.volume }
     val weekMinutes = thisWeek.sumOf { it.durationMin }
 
@@ -61,9 +82,15 @@ fun HomeScreen(
         topBar = {
             TopAppBar(
                 title = { Text("FitTrack", fontWeight = FontWeight.Bold) },
+                actions = {
+                    IconButton(onClick = { showSettings = true }) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primary,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary
+                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
+                    actionIconContentColor = MaterialTheme.colorScheme.onPrimary
                 )
             )
         },
@@ -93,6 +120,10 @@ fun HomeScreen(
             }
 
             item {
+                WeeklyGoalCard(done = thisWeek.size, goal = goal, streak = streak, onEditGoal = { editingGoal = true })
+            }
+
+            item {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     StatCard("Workouts this week", thisWeek.size.toString(), Modifier.weight(1f))
                     StatCard("Minutes this week", weekMinutes.toString(), Modifier.weight(1f))
@@ -105,7 +136,7 @@ fun HomeScreen(
                         content = MaterialTheme.colorScheme.onSecondaryContainer
                     )
                     StatCard(
-                        "Total lbs lifted", Format.volume(totalVolume), Modifier.weight(1f),
+                        "Total ${Format.unitLabel} lifted", Format.volume(totalVolume), Modifier.weight(1f),
                         container = MaterialTheme.colorScheme.secondaryContainer,
                         content = MaterialTheme.colorScheme.onSecondaryContainer
                     )
@@ -147,6 +178,107 @@ fun HomeScreen(
                     WorkoutCard(w) { onOpenWorkout(w.id) }
                 }
                 item { Spacer(Modifier.height(72.dp)) } // room for the floating button
+            }
+        }
+    }
+
+    if (showSettings) {
+        AlertDialog(
+            onDismissRequest = { showSettings = false },
+            title = { Text("Settings") },
+            text = {
+                Column {
+                    Text("Weight unit", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        WeightUnit.entries.forEachIndexed { i, u ->
+                            SegmentedButton(
+                                selected = Format.unit == u,
+                                onClick = { Format.unit = u; vm.saveUnit(u) },
+                                shape = SegmentedButtonDefaults.itemShape(i, WeightUnit.entries.size),
+                                label = { Text(if (u == WeightUnit.LBS) "Pounds (lbs)" else "Kilograms (kg)") }
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Switching converts everything you've logged — nothing is lost.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSettings = false }) { Text("Done") } }
+        )
+    }
+
+    if (editingGoal) {
+        var draft by remember { mutableStateOf(goal) }
+        AlertDialog(
+            onDismissRequest = { editingGoal = false },
+            title = { Text("Weekly goal") },
+            text = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    FilledTonalIconButton(onClick = { if (draft > 1) draft-- }) { Text("−", fontSize = 20.sp) }
+                    Text(
+                        "$draft workout${if (draft == 1) "" else "s"} / week",
+                        style = MaterialTheme.typography.titleMedium,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilledTonalIconButton(onClick = { if (draft < 14) draft++ }) { Text("+", fontSize = 20.sp) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { vm.setWeeklyGoal(draft); editingGoal = false }) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingGoal = false }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+/** Progress toward this week's workout goal, plus the current streak. */
+@Composable
+private fun WeeklyGoalCard(done: Int, goal: Int, streak: Int, onEditGoal: () -> Unit) {
+    Card(onClick = onEditGoal, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Weekly goal",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                Text("Edit", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            }
+            Text(
+                "$done of $goal workouts",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(vertical = 6.dp)
+            )
+            LinearProgressIndicator(
+                progress = { (done.toFloat() / goal).coerceAtMost(1f) },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            Row {
+                Text(
+                    if (done >= goal) "Goal reached this week 🎉"
+                    else "${goal - done} more to hit your goal",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                if (streak > 0) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "🔥 $streak-week streak",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
     }
